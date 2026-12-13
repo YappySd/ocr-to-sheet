@@ -1,0 +1,120 @@
+# Налаштування розпізнавання і шаблони документів.
+# Новий тип документа додається тут, без змін у коді: мітки для впізнавання (match),
+# поля (pattern з однією групою в дужках) і, за потреби, рядки таблиці (items).
+# Мітки пишіть кирилицею: перед пошуком схожі латинські літери з OCR (A, B, C, E, H, I, K,
+# M, O, P, T, X, Y) замінюються на кириличні, а значення беруться з оригінального тексту.
+# Типи полів: text, money, number, int, date, time, edrpou, phone.
+
+ocr:
+  lang: ukr+rus+eng
+  psm: 6              # 6 — один блок тексту; рядки таблиць не розриваються на колонки
+  pdf_dpi: 300        # роздільність, з якою скани в PDF перетворюються на зображення
+  min_pdf_chars: 40   # якщо на сторінці PDF менше тексту — це скан, його читає OCR
+  min_height: 1800    # дрібні скриншоти збільшуються до цієї висоти
+  deskew: true        # вирівнювати нахил скана чи фото
+  # tesseract_cmd: C:\Program Files\Tesseract-OCR\tesseract.exe   # для Windows
+
+review:
+  min_confidence: 75  # поле з меншою впевненістю OCR потрапляє на перевірку
+  save_crops: true    # вирізати фрагмент зображення з кожним сумнівним полем
+
+templates:
+  - id: waybill
+    title: Накладні
+    match:
+      - 'видаткова\s+накладна'
+      - 'постачальник'
+      - 'всього\s+з\s+пдв'
+    min_score: 2
+    # Підсумки беремо до кінця рядка: якщо печатка зіпсувала цифри,
+    # поле не зникає, а потрапляє на перевірку разом із фрагментом скана.
+    fields:
+      - {name: number, label: Номер, required: true,
+         pattern: 'накладна\s*(?:№|N[оo°]?|Ме|Мо|Не)\s*([\w/-]+)'}
+      - {name: date, label: Дата, type: date, required: true,
+         pattern: 'накладна\s*\S{1,2}\s*\S+\s+від\s+(\d{1,2}[./]\d{1,2}[./]\d{2,4}|\d{1,2}\s+\w+\s+\d{4})'}
+      - {name: supplier, label: Постачальник, required: true,
+         pattern: 'постачальник[:\s]+(.+?),?\s*(?:ЄДРПОУ|$)'}
+      - {name: supplier_code, label: ЄДРПОУ постачальника, type: edrpou, required: true,
+         pattern: 'постачальник.*?ЄДРПОУ[:\s]*([\dОоOIl|З ]{8,10})\s*$'}
+      - {name: buyer, label: Покупець, pattern: 'покупець[:\s]+(.+)$'}
+      - {name: net, label: Разом без ПДВ, type: money,
+         pattern: 'разом\s+без\s+ПДВ[:\s]*(\S[^\n]*?)\s*$'}
+      - {name: vat, label: ПДВ, type: money,
+         pattern: '^\s*ПДВ\s*20\s*%[:\s]*(\S[^\n]*?)\s*$'}
+      - {name: total, label: Всього з ПДВ, type: money, required: true,
+         pattern: 'всього\s+з\s+ПДВ[:\s]*(\S[^\n]*?)\s*$'}
+    items:
+      title: Накладні — позиції
+      pattern: '^\s*(?P<n>\d{1,3})[.)]?\s+(?P<name>.+?)\s+(?P<unit>шт|уп|упак|кг|м|л|компл|пар[аи]?)\.?\s+(?P<qty>\d+(?:[.,]\d+)?)\s+(?P<price>\d[\d ]*[.,]\d{2})\s+(?P<sum>\d[\d ]*[.,]\d{2})\s*$'
+      columns:
+        n: {label: '№', type: int}
+        name: {label: Товар}
+        unit: {label: Од.}
+        qty: {label: Кількість, type: number}
+        price: {label: Ціна без ПДВ, type: money}
+        sum: {label: Сума без ПДВ, type: money}
+      line_check: [qty, price, sum]
+      total: {column: sum, field: net}
+      min_rows: 1
+    checks:
+      - {field: vat, equals: 'net * 0.2'}
+      - {field: total, equals: 'net + vat'}
+
+  - id: receipt
+    title: Чеки
+    match:
+      - 'ф\S{1,2}скальний\s+чек'
+      - 'ФН\s+ПРРО'
+      - '^\s*СУМА\b'
+    min_score: 2
+    fields:
+      - {name: seller, label: Продавець, required: true, pattern: '^\s*((?:ТОВ|ФОП|ПП|ПрАТ|АТ)\b.+?)\s*$'}
+      - {name: seller_code, label: ІД продавця, type: edrpou, pattern: '^\s*ІД\s*([\dОоOIl|З ]{8,10})\s*$'}
+      - {name: date, label: Дата, type: date, required: true,
+         pattern: '(\d{2}[./]\d{2}[./]\d{4})\s+\d{1,2}:\d{2}'}
+      - {name: time, label: Час, type: time, pattern: '\d{2}[./]\d{2}[./]\d{4}\s+(\d{1,2}:\d{2}(?::\d{2})?)'}
+      - {name: total, label: Сума, type: money, required: true,
+         pattern: '^\s*СУМА\s+(\d[\d ]*[.,]\d{2})'}
+      - {name: vat, label: ПДВ, type: money, pattern: '^\s*ПДВ\s+\S+\s+20\s*%\s+(\d[\d ]*[.,]\d{2})'}
+      - {name: payment, label: Оплата, pattern: '^\s*(БЕЗГОТ\S{1,2}ВКОВА|ГОТ\S{1,2}ВКА|(?:ПЛАТІЖНА\s+)?КАРТКА)\b'}
+      - {name: fn, label: ФН ПРРО, type: int, pattern: 'ФН\s+ПРРО\s*(\d{10})'}
+      - {name: check_no, label: Чек №, pattern: 'Чек\s*[№N#Ns]+\s*(\d+)'}
+    items:
+      title: Чеки — позиції
+      # Рядок «2.000 x 58.00» перед назвою — кількість і ціна; без нього кількість 1.
+      pattern: '(?:^\s*(?P<qty>\d+(?:[.,]\d+)?)\s*[xх×*]\s*(?P<price>\d+[.,]\d{2})\s*\n)?^\s*(?P<name>[^\n]*?[^\W\d_][^\n]*?)\s+(?P<sum>\d[\d ]*[.,]\d{2})\s*[АБВ]\s*$'
+      columns:
+        name: {label: Товар}
+        qty: {label: Кількість, type: number, default: '1'}
+        price: {label: Ціна, type: money}
+        sum: {label: Сума, type: money}
+      line_check: [qty, price, sum]
+      total: {column: sum, field: total}
+      min_rows: 1
+    checks:
+      - {field: vat, equals: 'total / 6'}     # ПДВ 20% всередині суми чека
+
+  - id: order
+    title: Замовлення з месенджерів
+    match:
+      - 'хочу\s+замовити'
+      - 'нов[аі]\s+пошт|^\s*НП\b'
+      - 'оплата'
+    min_score: 2
+    fields:
+      - {name: customer, label: Покупець, required: true,
+         pattern: "^\\s*(?:Ім'я|ПІБ|Отримувач)[:\\s]+(.+?)\\s*$"}
+      - {name: phone, label: Телефон, type: phone, required: true,
+         pattern: '(?:Телефон|Тел\.?)[:\s]*(\+?[\d\s()-]{9,18}\d)'}
+      - {name: city, label: Місто, pattern: '^\s*(?:Місто[:\s]+|м\.\s*)([^\n,]+?)\s*$'}
+      - {name: np, label: Відділення НП, type: int,
+         pattern: '(?:нова\s+пошта|^\s*НП)\D{0,20}?(\d{1,4})\b'}
+      - {name: payment, label: Оплата, pattern: 'оплата[:\s]+(.+?)(?:\s+\d{1,2}:\d{2})?\s*$'}
+    items:
+      title: Замовлення — товари
+      pattern: '^\s*\d{1,2}\s*[.)]\s*(?P<name>.+?)\s*-\s*(?P<qty>[\dЗзOО]{1,4})\s*шт'
+      columns:
+        name: {label: Товар}
+        qty: {label: Кількість, type: number}
+      min_rows: 1

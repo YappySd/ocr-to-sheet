@@ -1,0 +1,16 @@
+[project]
+name = "ocr2sheet"
+version = "1.0.0"
+description = "Дані зі скриншотів, фото й PDF у таблицю Excel або Google Таблицю"
+requires-python = ">=3.10"
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["B905"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
