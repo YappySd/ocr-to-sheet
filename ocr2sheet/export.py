@@ -77,14 +77,17 @@ def build_sheets(results: list[FileResult], docs: list[Document], config: Config
         sheets.append(sh)
 
         if t.items:
+            own_no = any(c.label == "№" for c in t.items.columns)
             ish = Sheet(t.items.title[:31],
-                        ["Файл", "Документ", "№", *[c.label for c in t.items.columns]])
+                        ["Файл", "Документ", *([] if own_no else ["№"]),
+                         *[c.label for c in t.items.columns]])
             number_field = t.fields[0].name if t.fields else None
             for d in tdocs:
                 ref = d.fields.get(number_field) if number_field else None
                 ref_txt = str(ref.value if ref and ref.value is not None else d.doc_id)
                 for n, item in enumerate(d.items, start=1):
-                    ish.rows.append([TCell(Path(d.source).name), TCell(ref_txt), TCell(n)]
+                    ish.rows.append([TCell(Path(d.source).name), TCell(ref_txt)]
+                                    + ([] if own_no else [TCell(n)])
                                     + [_from_cell(item.get(c.name)) for c in t.items.columns])
             sheets.append(ish)
 
@@ -146,9 +149,8 @@ def write_excel(sheets: list[Sheet], path: Path) -> None:
                     cell.number_format = "DD.MM.YYYY"
                 elif isinstance(tc.value, time):
                     cell.number_format = "HH:MM:SS"
-                elif isinstance(tc.value, float):
-                    header = sh.headers[c_idx - 1]
-                    cell.number_format = "#,##0.00" if _is_money(header) else "0.###"
+                elif isinstance(tc.value, float) and _is_money(sh.headers[c_idx - 1]):
+                    cell.number_format = "#,##0.00"   # решта чисел — формат «Загальний»
                 if tc.flag:
                     cell.fill = FLAG_FILL
                     cell.comment = Comment(tc.flag, "ocr2sheet")

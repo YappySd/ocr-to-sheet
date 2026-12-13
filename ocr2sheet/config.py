@@ -39,6 +39,7 @@ class FieldSpec:
     pattern: re.Pattern
     type: str = "text"
     required: bool = False
+    choices: list[str] = field(default_factory=list)   # допустимі значення (OCR виправляється до найближчого)
 
 
 @dataclass
@@ -115,6 +116,7 @@ def _template(raw: dict) -> Template:
             pattern=_compile(f["pattern"], where),
             type=_check_type(f.get("type", "text"), where),
             required=bool(f.get("required", False)),
+            choices=[str(c) for c in f.get("choices", [])],
         ))
     items = None
     if raw.get("items"):

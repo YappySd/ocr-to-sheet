@@ -7,3 +7,4 @@ out/
 *.json.key
 service-account*.json
 .env
+examples/output/.cache/

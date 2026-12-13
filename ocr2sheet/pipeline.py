@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import tempfile
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -34,8 +35,8 @@ def file_hash(path: Path) -> str:
     return h.hexdigest()[:20]
 
 
-def _read_one(args: tuple[str, OcrSettings, str | None]) -> FileResult:
-    path_s, settings, cache_s = args
+def _read_one(args: tuple[str, OcrSettings, str | None, str | None]) -> FileResult:
+    path_s, settings, cache_s, images_s = args
     path = Path(path_s)
     cache = Path(cache_s) if cache_s else None
     key = f"{file_hash(path)}-{settings.fingerprint()}"
@@ -48,7 +49,7 @@ def _read_one(args: tuple[str, OcrSettings, str | None]) -> FileResult:
                     p.source = str(path)
                 return FileResult(path, pages, cached=True)
     try:
-        image_dir = cache / "pages" / key if cache else None
+        image_dir = Path(images_s) / key if images_s else None
         pages = read_file(path, settings, image_dir)
     except Exception as exc:  # один битий файл не зупиняє всю пачку
         log.warning("%s: %s", path.name, exc)
@@ -72,9 +73,13 @@ def _worker_init() -> None:
 
 
 def read_folder(folder: Path, settings: OcrSettings, cache: Path | None,
-                workers: int = 1) -> list[FileResult]:
+                workers: int = 1, images: Path | None = None) -> list[FileResult]:
+    """images — куди класти оброблені сторінки (для фрагментів на перевірку)."""
     files = collect_files(folder)
-    jobs = [(str(f), settings, str(cache) if cache else None) for f in files]
+    if images is None and cache is not None:
+        images = cache / "pages"
+    jobs = [(str(f), settings, str(cache) if cache else None, str(images) if images else None)
+            for f in files]
     if workers > 1 and len(jobs) > 1:
         with ProcessPoolExecutor(max_workers=workers, initializer=_worker_init) as pool:
             return list(pool.map(_read_one, jobs))
@@ -108,9 +113,12 @@ def save_crops(docs: list[Document], out_dir: Path) -> None:
 
 def run(folder: Path, config: Config, *, cache: Path | None, review_dir: Path | None,
         workers: int = 1) -> tuple[list[FileResult], list[Document]]:
-    results = read_folder(folder, config.ocr, cache, workers)
-    pages_by_file = {str(r.path): r.pages for r in results if r.pages}
-    docs = build_documents(pages_by_file, config)
-    if review_dir and config.save_crops:
-        save_crops(docs, review_dir)
+    with tempfile.TemporaryDirectory() as tmp:
+        # Без кешу сторінки для фрагментів живуть у тимчасовій папці до кінця прогону.
+        images = None if cache else Path(tmp)
+        results = read_folder(folder, config.ocr, cache, workers, images)
+        pages_by_file = {str(r.path): r.pages for r in results if r.pages}
+        docs = build_documents(pages_by_file, config)
+        if review_dir and config.save_crops:
+            save_crops(docs, review_dir)
     return results, docs

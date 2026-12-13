@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import difflib
 import re
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -21,6 +22,7 @@ class Cell:
     page: int | None = None
     box: tuple[int, int, int, int] | None = None
     problem: str | None = None
+    parsed: bool = True          # значення вдалося перетворити у потрібний тип
 
 
 @dataclass
@@ -107,19 +109,35 @@ def group_pages(pages: list[Page], templates: list[Template]) -> list[tuple[Temp
     return groups
 
 
-def _cell(doc: DocText, m, group: int | str, value_type: str, min_conf: float) -> Cell:
+def _cell(doc: DocText, m, group: int | str, value_type: str, min_conf: float,
+          choices: list[str] | None = None) -> Cell:
     start, end = m.span(group)
     sp = doc.span(start, end)
     cell = Cell(None, sp.raw.strip(), sp.conf, sp.page, sp.box)
     try:
         cell.value = convert(value_type, sp.raw)
+        if choices:
+            cell.value = _closest(str(cell.value), choices)
     except ParseError as exc:
         cell.problem = str(exc)
+        cell.parsed = False
         if sp.conf < min_conf:
             cell.problem += f" (впевненість OCR {sp.conf:.0f}%)"
     if cell.problem is None and sp.conf < min_conf:
         cell.problem = f"низька впевненість OCR ({sp.conf:.0f}%)"
     return cell
+
+
+def _closest(value: str, choices: list[str]) -> str:
+    """«ГОТТВКА» -> «ГОТІВКА»: OCR помиляється в літері, а значень небагато."""
+    norm = normalize(value).upper()
+    by_norm = {normalize(c).upper(): c for c in choices}
+    if norm in by_norm:
+        return by_norm[norm]
+    best = difflib.get_close_matches(norm, list(by_norm), n=1, cutoff=0.7)
+    if not best:
+        raise ParseError(f"невідоме значення {value!r}, очікується одне з: {', '.join(choices)}")
+    return by_norm[best[0]]
 
 
 def _issue(where: str, cell: Cell) -> Issue:
@@ -145,7 +163,7 @@ def extract(source: str, template: Template | None, pages: list[Page], config: C
             if f.required:
                 doc.issues.append(Issue(f.label, "", "поле не знайдено", None, pages[0].page_no))
             continue
-        cell = _cell(dt, m, 1 if m.re.groups else 0, f.type, min_conf)
+        cell = _cell(dt, m, 1 if m.re.groups else 0, f.type, min_conf, f.choices)
         doc.fields[f.name] = cell
         if cell.problem:
             doc.issues.append(_issue(f.label, cell))
@@ -163,10 +181,10 @@ def _run_checks(doc: Document, template: Template) -> None:
         cell = doc.fields.get(check.field)
         if cell is None or cell.problem or cell.value is None:
             continue
-        values = {}
-        for name, c in doc.fields.items():
-            if c.value is not None and not c.problem and isinstance(c.value, (Decimal, int)):
-                values[name] = c.value
+        # Поля з низькою впевненістю теж беремо: вони вже на перевірці, а перевірка
+        # може зловити впевнену помилку OCR у сусідньому полі (73,09 замість 73,00).
+        values = {name: c.value for name, c in doc.fields.items()
+                  if c.parsed and isinstance(c.value, (Decimal, int))}
         try:
             expected = evaluate(check.expr, values)
         except (KeyError, ArithmeticError):

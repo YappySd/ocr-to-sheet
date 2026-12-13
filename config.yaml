@@ -70,14 +70,15 @@ templates:
     min_score: 2
     fields:
       - {name: seller, label: Продавець, required: true, pattern: '^\s*((?:ТОВ|ФОП|ПП|ПрАТ|АТ)\b.+?)\s*$'}
-      - {name: seller_code, label: ІД продавця, type: edrpou, pattern: '^\s*ІД\s*([\dОоOIl|З ]{8,10})\s*$'}
+      - {name: seller_code, label: ІД продавця, type: edrpou, pattern: '^\s*[ІТ1]Д\s*([\dОоOIl|З ]{8,10})\s*$'}
       - {name: date, label: Дата, type: date, required: true,
          pattern: '(\d{2}[./]\d{2}[./]\d{4})\s+\d{1,2}:\d{2}'}
       - {name: time, label: Час, type: time, pattern: '\d{2}[./]\d{2}[./]\d{4}\s+(\d{1,2}:\d{2}(?::\d{2})?)'}
       - {name: total, label: Сума, type: money, required: true,
          pattern: '^\s*СУМА\s+(\d[\d ]*[.,]\d{2})'}
       - {name: vat, label: ПДВ, type: money, pattern: '^\s*ПДВ\s+\S+\s+20\s*%\s+(\d[\d ]*[.,]\d{2})'}
-      - {name: payment, label: Оплата, pattern: '^\s*(БЕЗГОТ\S{1,2}ВКОВА|ГОТ\S{1,2}ВКА|(?:ПЛАТІЖНА\s+)?КАРТКА)\b'}
+      - {name: payment, label: Оплата, choices: [БЕЗГОТІВКОВА, ГОТІВКА, КАРТКА, ПЛАТІЖНА КАРТКА],
+         pattern: '^\s*(БЕЗГОТ\S{1,2}ВКОВА|ГОТ\S{1,2}ВКА|(?:ПЛАТІЖНА\s+)?КАРТКА)\b'}
       - {name: fn, label: ФН ПРРО, type: int, pattern: 'ФН\s+ПРРО\s*(\d{10})'}
       - {name: check_no, label: Чек №, pattern: 'Чек\s*[№N#Ns]+\s*(\d+)'}
     items:

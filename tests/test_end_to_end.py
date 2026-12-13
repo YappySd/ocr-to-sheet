@@ -71,6 +71,14 @@ def test_receipt_photo(result):
     assert not d.issues
 
 
+def test_receipt_screenshot_vat_check(result):
+    # Дрібний стиснутий скриншот: OCR впевнено прочитав ПДВ 73,09 замість 73,00 —
+    # ловить перевірка «ПДВ = Сума / 6».
+    d = _by(result[2], "chek_budmarket_skrin.jpg")
+    assert d.fields["payment"].value == "КАРТКА"
+    assert any(i.where == "ПДВ" and "73.00" in i.reason for i in d.issues)
+
+
 def test_dark_chat(result):
     d = _by(result[2], "chat_zamovlennia_andrii.png")
     assert d.fields["phone"].value == "+380930004567"

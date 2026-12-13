@@ -76,6 +76,12 @@ def test_required_field_missing(config):
     assert any(i.where == "Всього з ПДВ" and i.reason == "поле не знайдено" for i in d.issues)
 
 
+def test_check_uses_low_confidence_values(config):
+    # «Разом без ПДВ» прочитано з низькою впевненістю, але ПДВ від нього все одно перевіряється.
+    d = _doc(config, WAYBILL.replace("723,40", "732,40"), low={"617,00": 50.0})
+    assert any(i.where == "ПДВ" and "723.40" in i.reason for i in d.issues)
+
+
 RECEIPT = """
 « Електронний чек
 ТОВ "КАВОВИЙ КВАРТАЛ"
@@ -115,6 +121,16 @@ ORDER = """
 Нова Пошта: відділення № 12
 Оплата: накладений платіж 14:02
 """
+
+
+def test_payment_choices_fix_ocr_letter(config):
+    d = _doc(config, RECEIPT.replace("БЕЗГОТІВКОВА", "ГОТТВКА"))
+    assert d.fields["payment"].value == "ГОТІВКА"
+
+
+def test_seller_code_with_misread_letter(config):
+    d = _doc(config, RECEIPT.replace("ІД 42901170", "ТД 42901170"))
+    assert d.fields["seller_code"].value == "42901170"
 
 
 def test_order(config):
